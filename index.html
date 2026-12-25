@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#15152a">
+<title>Мои приложения</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="login" id="login" hidden>
+  <form>
+    <h1>Мои приложения</h1>
+    <input type="text" autocomplete="username" value="Мои приложения" hidden>
+    <label class="field"><span>Ключ</span><input name="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required></label>
+    <label class="field"><span>Действует до</span><input name="until" type="date" required></label>
+    <p class="error" role="alert" hidden></p>
+    <button class="btn btn-primary">Войти</button>
+    <a class="link" data-new target="_blank" rel="noopener noreferrer">Сделать новый ключ</a>
+  </form>
+</main>
+<main class="page" id="list" hidden>
+  <header class="top"><h1>Мои приложения</h1>
+    <button class="btn btn-icon btn-quiet" id="out" aria-label="Выйти" title="Выйти"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h9"/></svg></button></header>
+  <section class="panel remind" id="remind" aria-label="Срок ключа" hidden></section>
+  <div id="blank" class="blank" role="status"></div>
+  <ul class="apps" id="apps"></ul>
+</main>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<noscript>Для входа нужен JavaScript.</noscript>
+</body>
+</html>

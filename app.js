@@ -11,29 +11,38 @@ const ICONS = {
 const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 const size = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(b / 1e3))} КБ`);
 const date = (iso) => { const d = new Date(iso); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(' г.', ''); };
-let apps = [];
+let apps = []; let loadedAt = 0;
 
 function card(a) {
-  const [v, ...old] = a.versions; const file = v?.file_path; const fresh = file && got()[a.id] !== v.version;
+  const [v, ...old] = a.versions; const file = v?.file_path; const fresh = isFresh(a);
   const list = (items) => `<ul class="news">${items.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
+  const news = v ? `<section class="fresh"><h3>Что нового</h3>${list(v.notes)}</section>` : '';
   return `<li class="panel app" data-id="${esc(a.id)}">
     <div class="app-head">${a.icon ? `<img class="tile" src="${esc(a.icon)}" alt="">` : `<div class="tile">${svg('image')}</div>`}<div>
       <div class="app-name"><h2>${esc(a.name)}</h2>${fresh ? '<span class="tag">Новая</span>' : ''}</div>
       <p class="muted">${esc(a.platform)}${v ? ` · ${file ? `${esc(v.version)} · ` : 'изменён '}${date(v.released_at)}` : ''}</p></div></div>
-    <div class="about"><p class="tagline">${esc(a.tagline)}</p><p>${esc(a.about)}</p></div>
-    ${list(a.points)}
-    ${v ? `<section class="fresh"><h3>Что нового</h3>${list(v.notes)}</section>` : ''}
+    <p class="tagline">${esc(a.tagline)}</p>
+    ${file ? news : ''}
     <div class="app-foot">
       ${file ? `<button class="btn btn-main ${fresh ? 'btn-primary' : ''}" data-get="${esc(v.version)}">Скачать · ${size(v.size)}</button>` : ''}
       ${a.url ? `<a class="btn btn-main" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Открыть</a>` : ''}
-      ${file && old.length ? '<button class="btn btn-quiet" data-old>Прошлые версии</button>' : ''}
+      ${file && old.length ? '<button class="link" data-old>Прошлые версии</button>' : ''}
       ${file && a.help?.length ? '<button class="link" data-help>Не ставится?</button>' : ''}
       <div class="state" role="status" hidden></div>
-    </div></li>`;
+    </div>
+    <details class="more"><summary>О приложении</summary><div class="about"><p>${esc(a.about)}</p>${list(a.points)}${file ? '' : news}</div></details></li>`;
 }
 
 /** «4,2 из 9,1 МБ» */
 const of = (n, all) => (all >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} из ${size(all)}` : `${Math.round(n / 1e3)} из ${size(all)}`);
+/** Сверху то, что пригодится на этом устройстве и ещё не скачано, дальше обычный порядок */
+const ALIEN = /Android/i.test(navigator.userAgent) ? 'Windows' : 'Android';
+const isFresh = (a) => a.platform !== ALIEN && !!a.versions[0]?.file_path && got()[a.id] !== a.versions[0].version;
+const inOrder = (list) => [...list.filter(isFresh), ...list.filter((a) => !isFresh(a))];
+function sum() {
+  const n = apps.filter(isFresh).length; const form = new Intl.PluralRules('ru').select(n);
+  $('#sum').textContent = !apps.length ? '' : n ? `${n} ${{ one: 'новая версия', few: 'новые версии' }[form] || 'новых версий'}` : 'Всё скачано, новых версий нет';
+}
 const isLast = (a, v) => v === a.versions[0];
 /** Недокачанный файл: главная кнопка зовёт продолжить, а не начинать заново */
 function unfinished(a, v, n, why = '') {
@@ -57,8 +66,8 @@ async function get(a, version) {
     });
     const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: v.file_name });
     link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    s.textContent = `Версия ${version} проверена. Файл в «Загрузках»`; s.classList.add('ok');
-    if (isLast(a, v)) { localStorage.setItem(GOT, JSON.stringify({ ...got(), [a.id]: version })); $('.tag', li)?.remove(); btn.classList.remove('btn-primary'); btn.textContent = `Скачать · ${size(v.size)}`; }
+    s.textContent = a.help?.length ? `Версия ${version} проверена. Открой её из «Загрузок» и поставь поверх старой` : `Версия ${version} проверена. Файл в «Загрузках»`; s.classList.add('ok');
+    if (isLast(a, v)) { localStorage.setItem(GOT, JSON.stringify({ ...got(), [a.id]: version })); $('.tag', li)?.remove(); sum(); btn.classList.remove('btn-primary'); btn.textContent = `Скачать · ${size(v.size)}`; }
   } catch (e) {
     if (e.auth) { signOut(); return toLogin(e.message); }
     const n = await savedBytes(v); if (n) unfinished(a, v, n, say(e)); else { s.textContent = say(e); s.classList.add('bad'); }
@@ -94,7 +103,7 @@ function remind() {
 async function toList(ready) {
   $('#login').hidden = true; $('#list').hidden = false;
   remind(); const b = $('#blank'); b.innerHTML = '<p class="muted">Загружаю</p>';
-  try { apps = ready || await load(); b.innerHTML = apps.length ? '' : '<p class="muted">Приложений пока нет</p>'; $('#apps').innerHTML = apps.map(card).join('');
+  try { apps = inOrder(ready || await load()); loadedAt = Date.now(); sum(); b.innerHTML = apps.length ? '' : '<p class="muted">Приложений пока нет</p>'; $('#apps').innerHTML = apps.map(card).join('');
     for (const a of apps) { const v = a.versions[0]; const n = v?.parts ? await savedBytes(v) : 0; if (n) unfinished(a, v, n); } }
   catch (e) { if (e.auth) { signOut(); return toLogin(e.message); } b.innerHTML = `<p class="error">${esc(say(e))}</p><button class="btn">Повторить</button>`; $('button', b).onclick = () => toList(); }
 }
@@ -112,4 +121,9 @@ $('#login form').onsubmit = async (e) => {
   catch (x) { toLogin(say(x)); } finally { btn.disabled = false; }
 };
 $('[data-new]').href = NEW_KEY;
+// Вернулся на открытую страницу: список обновляется сам, если ничего не качается и окно закрыто
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !signedIn() || $('#list').hidden || Date.now() - loadedAt < 60000 || $('#sheet').open || $('.btn-main:disabled')) return;
+  toList();
+});
 if (signedIn()) toList(); else toLogin();

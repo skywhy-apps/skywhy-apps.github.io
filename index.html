@@ -24,10 +24,15 @@
     <p class="error" role="alert" hidden></p>
     <button class="btn btn-primary">Войти</button>
     <a class="link" data-new target="_blank" rel="noopener noreferrer">Сделать новый ключ</a>
+    <details class="more"><summary>Как получить ключ</summary><ol class="steps">
+      <li>Нажми «Сделать новый ключ» и войди в GitHub. Срок и права там уже выбраны.</li>
+      <li>В Repository access выбери Only select repositories и отметь files.</li>
+      <li>Внизу нажми Generate token и скопируй ключ: второй раз его не покажут.</li>
+      <li>Вставь его сюда и укажи дату окончания. Ключ останется только в этом браузере.</li></ol></details>
   </form>
 </main>
 <main class="page" id="list" hidden>
-  <header class="top"><h1>Мои приложения</h1>
+  <header class="top"><div><h1>Мои приложения</h1><p class="muted" id="sum" role="status"></p></div>
     <button class="btn btn-icon btn-quiet" id="out" aria-label="Выйти" title="Выйти"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h9"/></svg></button></header>
   <section class="panel remind" id="remind" aria-label="Срок ключа" hidden></section>
   <div id="blank" class="blank" role="status"></div>

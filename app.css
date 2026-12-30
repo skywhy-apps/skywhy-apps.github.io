@@ -107,3 +107,7 @@ dialog[open] { animation: up .28s var(--ease); }
 .login { min-height: 100dvh; display: grid; place-items: center; padding: var(--page-x); }
 .login form { width: 100%; max-width: var(--login-w); display: grid; gap: var(--sp-4); }
 .login h1 { margin-bottom: var(--sp-2); }
+.tip { text-align: center; }
+.top-btns { display: flex; }
+.qr { margin: var(--sp-4) auto; padding: var(--sp-2); width: min(100%, 320px); border-radius: var(--r-md); background: #fff; }
+.qr svg { display: block; width: 100%; fill: #000; }

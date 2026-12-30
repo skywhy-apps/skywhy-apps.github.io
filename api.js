@@ -10,11 +10,20 @@ const key = () => localStorage.getItem(KEY);
 export const signedIn = () => !!key();
 export const signOut = () => { localStorage.removeItem(KEY); localStorage.removeItem(UNTIL); saved.clear(); };
 /** Готовая форма GitHub: право «только чтение» и срок уже выбраны, хранилище отмечает человек */
-export const NEW_KEY = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent('Мои приложения')}&target_name=${REPO.split('/')[0]}&expires_in=${MAX_DAYS}&contents=read`;
+const two = (n) => String(n).padStart(2, '0'); const isoDay = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** Имя с датой и временем: GitHub не даёт создать второй ключ с тем же именем */
+const keyName = (d = new Date()) => `Мои приложения ${two(d.getDate())}.${two(d.getMonth() + 1)} ${two(d.getHours())}-${two(d.getMinutes())}`;
+/** Дата, которую форма GitHub ставит сама */
+export const lastDay = () => { const d = new Date(); d.setDate(d.getDate() + MAX_DAYS); return isoDay(d); };
+export const NEW_KEY = `https://github.com/settings/personal-access-tokens/new?name=${encodeURIComponent(keyName())}&target_name=${REPO.split('/')[0]}&expires_in=${MAX_DAYS}&contents=read`;
 /** Сколько полных дней до даты вида 2027-01-31: 0 — сегодня, NaN — не дата */
 const daysTo = (iso) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso ?? ''); const n = new Date(); return m ? Math.round((Date.UTC(m[1], m[2] - 1, m[3]) - Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())) / 864e5) : NaN; };
 /** Последние две недели ключа: { days, until }, раньше — null */
 export function expiring() { const until = localStorage.getItem(UNTIL); const days = daysTo(until); return days <= WARN_DAYS ? { days, until } : null; }
+
+/** Вход на другом устройстве: ключ стоит после #, эту часть адреса браузер на сервер не отправляет */
+export const passLink = () => `${location.origin}${location.pathname}#k=${key()}&d=${localStorage.getItem(UNTIL) || ''}`;
+export function fromLink(hash) { const p = new URLSearchParams(String(hash).replace(/^#/, '')); return p.get('k') ? { key: p.get('k'), until: p.get('d') || '' } : null; }
 
 /** Ошибка с текстом для человека; auth — нужен ключ, retry — стоит повторить самим */
 export class AppError extends Error { constructor(text, auth = false, retry = false) { super(text); this.auth = auth; this.retry = retry; } }

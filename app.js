@@ -1,4 +1,5 @@
-import { AppError, download, expiring, load, NEW_KEY, savedBytes, signedIn, signIn, signOut } from './api.js';
+import { AppError, download, expiring, fromLink, lastDay, load, NEW_KEY, passLink, savedBytes, signedIn, signIn, signOut } from './api.js';
+import { encode } from './qr.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -87,10 +88,20 @@ function openOld(a) {
       <button class="btn btn-icon" data-v="${esc(v.version)}" aria-label="Скачать ${esc(v.version)}" title="Скачать ${esc(v.version)}">${svg('down')}</button></li>`).join('')}</ul>`, a);
 }
 
+/** QR со ссылкой для входа: тёмное на белом, иначе камеры его не читают */
+function openPhone() {
+  const { data, size: n } = encode(passLink(), { ecc: 'L', border: 3 });
+  const d = data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ''))).join('');
+  openSheet('Вход с телефона', `<p class="muted">Открой камеру телефона и наведи на код. Ключ вводить не надо</p>
+    <div class="qr"><svg viewBox="0 0 ${n} ${n}" role="img" aria-label="QR-код для входа" shape-rendering="crispEdges"><path d="${d}"/></svg></div>
+    <p class="muted">Никому его не показывай и не присылай снимок: по этому коду откроется сайт</p>`);
+}
+
 const say = (e) => { if (e instanceof AppError) return e.message; console.error(e); return 'Что-то пошло не так. Обнови страницу'; };
 function toLogin(text = '') {
   $('#sheet').close(); apps = []; $('#apps').textContent = ''; $('#list').hidden = true; $('#login').hidden = false;
   const er = $('.error'); er.textContent = text; er.hidden = !text;
+  const until = $('#login form').until; if (!until.value) until.value = lastDay();
 }
 /** Напоминание за две недели. Прежний ключ работает, пока новый не введён */
 function remind() {
@@ -114,6 +125,7 @@ $('#apps').addEventListener('click', (e) => {
   if ('old' in b.dataset) openOld(a);
   if ('help' in b.dataset) openHelp(a);
 });
+$('#phone').onclick = openPhone;
 $('#out').onclick = () => { signOut(); toLogin(); };
 $('#login form').onsubmit = async (e) => {
   e.preventDefault(); const f = e.target; const btn = $('button', f); btn.disabled = true; $('.error').hidden = true;
@@ -126,4 +138,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || !signedIn() || $('#list').hidden || Date.now() - loadedAt < 60000 || $('#sheet').open || $('.btn-main:disabled')) return;
   toList();
 });
-if (signedIn()) toList(); else toLogin();
+/** Пришли по QR: ключ сразу убираем из адреса и входим. Не подошёл — прежний вход остаётся */
+async function start() {
+  const link = fromLink(location.hash);
+  if (!link) return signedIn() ? toList() : toLogin();
+  history.replaceState(null, '', location.pathname);
+  $('#list').hidden = false; $('#blank').innerHTML = '<p class="muted">Вхожу</p>';
+  try { await toList(await signIn(link.key, link.until)); } catch (e) { if (signedIn()) toList(); else toLogin(say(e)); }
+}
+addEventListener('hashchange', () => { if (fromLink(location.hash)) start(); });
+start();

@@ -31,3 +31,5 @@ export async function assemble(v, get, saved, on = {}) {
   if (!ok) throw damaged();
   return file;
 }
+/** Больше нуля — версия a новее b: 0.22.10 новее 0.22.9 */
+export const cmp = (a, b) => { const [x, y] = [a, b].map((s) => String(s || 0).split('.').map(Number)); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };

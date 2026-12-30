@@ -1,5 +1,6 @@
 import { AppError, download, expiring, fromLink, lastDay, load, NEW_KEY, passLink, savedBytes, signedIn, signIn, signOut } from './api.js';
 import { encode } from './qr.js';
+import { cmp } from './parts.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -13,19 +14,25 @@ const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg
 const size = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(b / 1e3))} КБ`);
 const date = (iso) => { const d = new Date(iso); return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) }).replace(' г.', ''); };
 let apps = []; let loadedAt = 0;
+/** Android не даёт странице узнать, что установлено. Известно только то, что скачано в этом браузере */
+const isApk = (a) => a.platform === 'Android';
+const isOlder = (a, v) => isApk(a) && cmp(got()[a.id], v.version) > 0;
+const verBox = (a, v) => `<section class="note ver"><p class="ver-num">${esc(v.version)}</p><p class="ver-date">от ${date(v.released_at)}</p>
+    <p class="muted">${isOlder(a, v) ? `Ты уже скачал ${esc(got()[a.id])}. Эту поверх неё не поставить` : `Сайт не видит, что стоит на телефоне. Сначала сверь номер: ${esc(a.where || 'зажми значок приложения и открой «О приложении»')}. Если там ${esc(v.version)} или больше, скачивать не надо: старая версия поверх новой не встанет`}</p></section>`;
 
 function card(a) {
-  const [v, ...old] = a.versions; const file = v?.file_path; const fresh = isFresh(a);
+  const [v, ...old] = a.versions; const file = v?.file_path; const fresh = isFresh(a); const older = file && isOlder(a, v);
   const list = (items) => `<ul class="news">${items.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>`;
   const news = v ? `<section class="fresh"><h3>Что нового</h3>${list(v.notes)}</section>` : '';
   return `<li class="panel app" data-id="${esc(a.id)}">
     <div class="app-head">${a.icon ? `<img class="tile" src="${esc(a.icon)}" alt="">` : `<div class="tile">${svg('image')}</div>`}<div>
-      <div class="app-name"><h2>${esc(a.name)}</h2>${fresh ? '<span class="tag">Новая</span>' : ''}</div>
-      <p class="muted">${esc(a.platform)}${v ? ` · ${file ? `${esc(v.version)} · ` : 'изменён '}${date(v.released_at)}` : ''}</p></div></div>
+      <div class="app-name"><h2>${esc(a.name)}</h2>${older ? '<span class="tag">У тебя новее</span>' : fresh ? '<span class="tag">Новая</span>' : ''}</div>
+      <p class="muted">${esc(a.platform)}${v && !(file && isApk(a)) ? ` · ${file ? `${esc(v.version)} · ` : 'изменён '}${date(v.released_at)}` : ''}</p></div></div>
     <p class="tagline">${esc(a.tagline)}</p>
+    ${file && isApk(a) ? verBox(a, v) : ''}
     ${file ? news : ''}
     <div class="app-foot">
-      ${file ? `<button class="btn btn-main ${fresh ? 'btn-primary' : ''}" data-get="${esc(v.version)}">Скачать · ${size(v.size)}</button>` : ''}
+      ${file && !older ? `<button class="btn btn-main ${fresh ? 'btn-primary' : ''}" data-get="${esc(v.version)}">Скачать · ${size(v.size)}</button>` : ''}
       ${a.url ? `<a class="btn btn-main" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">Открыть</a>` : ''}
       ${file && old.length ? '<button class="link" data-old>Прошлые версии</button>' : ''}
       ${file && a.help?.length ? '<button class="link" data-help>Не ставится?</button>' : ''}
@@ -38,7 +45,7 @@ function card(a) {
 const of = (n, all) => (all >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} из ${size(all)}` : `${Math.round(n / 1e3)} из ${size(all)}`);
 /** Сверху то, что пригодится на этом устройстве и ещё не скачано, дальше обычный порядок */
 const ALIEN = /Android/i.test(navigator.userAgent) ? 'Windows' : 'Android';
-const isFresh = (a) => a.platform !== ALIEN && !!a.versions[0]?.file_path && got()[a.id] !== a.versions[0].version;
+const isFresh = (a) => a.platform !== ALIEN && !!a.versions[0]?.file_path && cmp(a.versions[0].version, got()[a.id]) > 0;
 const inOrder = (list) => [...list.filter(isFresh), ...list.filter((a) => !isFresh(a))];
 function sum() {
   const n = apps.filter(isFresh).length; const form = new Intl.PluralRules('ru').select(n);
@@ -67,7 +74,7 @@ async function get(a, version) {
     });
     const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: v.file_name });
     link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    s.textContent = a.help?.length ? `Версия ${version} проверена. Открой её из «Загрузок» и поставь поверх старой` : `Версия ${version} проверена. Файл в «Загрузках»`; s.classList.add('ok');
+    s.textContent = a.help?.length ? `Версия ${version} проверена. ${isLast(a, v) ? 'Открой её из «Загрузок» и поставь поверх старой' : 'Поверх более новой она не встанет'}` : `Версия ${version} проверена. Файл в «Загрузках»`; s.classList.add('ok');
     if (isLast(a, v)) { localStorage.setItem(GOT, JSON.stringify({ ...got(), [a.id]: version })); $('.tag', li)?.remove(); sum(); btn.classList.remove('btn-primary'); btn.textContent = `Скачать · ${size(v.size)}`; }
   } catch (e) {
     if (e.auth) { signOut(); return toLogin(e.message); }
@@ -85,7 +92,7 @@ const openHelp = (a) => openSheet('Не ставится?', `<ol class="steps">$
 function openOld(a) {
   openSheet(`${a.name}: прошлые версии`, `${a.old_note ? `<div class="note"><p>${esc(a.old_note)}</p></div>` : ''}
     <ul class="vers">${a.versions.slice(1).map((v) => `<li><div><b>${esc(v.version)}</b><p>${esc(v.notes[0])}</p><p class="muted">${date(v.released_at)} · ${size(v.size)}</p></div>
-      <button class="btn btn-icon" data-v="${esc(v.version)}" aria-label="Скачать ${esc(v.version)}" title="Скачать ${esc(v.version)}">${svg('down')}</button></li>`).join('')}</ul>`, a);
+      ${isOlder(a, v) ? '<span class="tag">У тебя новее</span>' : `<button class="btn btn-icon" data-v="${esc(v.version)}" aria-label="Скачать ${esc(v.version)}" title="Скачать ${esc(v.version)}">${svg('down')}</button>`}</li>`).join('')}</ul>`, a);
 }
 
 /** QR со ссылкой для входа: тёмное на белом, иначе камеры его не читают */
@@ -115,7 +122,7 @@ async function toList(ready) {
   $('#login').hidden = true; $('#list').hidden = false;
   remind(); const b = $('#blank'); b.innerHTML = '<p class="muted">Загружаю</p>';
   try { apps = inOrder(ready || await load()); loadedAt = Date.now(); sum(); b.innerHTML = apps.length ? '' : '<p class="muted">Приложений пока нет</p>'; $('#apps').innerHTML = apps.map(card).join('');
-    for (const a of apps) { const v = a.versions[0]; const n = v?.parts ? await savedBytes(v) : 0; if (n) unfinished(a, v, n); } }
+    for (const a of apps) { const v = a.versions[0]; const n = v?.parts ? await savedBytes(v) : 0; if (n && !isOlder(a, v)) unfinished(a, v, n); } }
   catch (e) { if (e.auth) { signOut(); return toLogin(e.message); } b.innerHTML = `<p class="error">${esc(say(e))}</p><button class="btn">Повторить</button>`; $('button', b).onclick = () => toList(); }
 }
 

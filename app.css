@@ -94,6 +94,10 @@ dialog[open] { animation: up .28s var(--ease); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .note { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--surface-card-inner); }
+.ver { display: grid; gap: var(--sp-1); }
+.ver-date { font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.ver-num { font-size: var(--fs-2xl); font-weight: var(--fw-bold); line-height: var(--lh-tight); }
+.vers .tag { flex: none; }
 .sheet-head + .note { margin: var(--sp-2) 0 var(--sp-3); }
 .blank { display: grid; justify-items: start; gap: var(--sp-3); }
 .remind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--gap); }
